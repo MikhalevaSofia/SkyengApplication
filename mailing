@@ -1,0 +1,70 @@
+import csv
+import random
+import time
+from telethon.sync import TelegramClient
+from telethon.errors import PeerFloodError, UserPrivacyRestrictedError, FloodWaitError
+from telethon.tl.functions.messages import SendMessageRequest
+
+api_id = 15781120
+api_hash = '26e4a8918da87a1d6e90782399f5185b'
+phone = '+79994445736' # ЗАМЕНИ НА СВОЙ
+
+# ✉️ Текст сообщения
+message_text = '''Уведомление: бадди ворвался в личку!
+    Не пугайся, тестируем новый формат общения, хотим больше персонального вайба)
+    Расскажи, как у тебя там с выживанием в школе? Что сегодня было прикольного/кринжового?'''
+
+# 📁 CSV-файл с участниками
+filename = 'ОГЭ_по_информатике_(25-26_г.)_|_Skysmart_(9_мес)_members.csv'
+
+client = TelegramClient('sender_session', api_id, api_hash)
+
+async def main():
+    await client.start(phone=phone)
+
+    with open(filename, encoding='utf-8') as f:
+        reader = csv.DictReader(f, fieldnames=['username', 'user_id', 'first_name', 'last_name'])
+        users = list(reader)
+
+    max_to_send = 5
+    count = 0
+
+    while users and count < max_to_send:
+        user = users.pop(0)
+        username = user['username'].strip()
+        user_id = user['user_id'].strip()
+
+        try:
+            if username:
+                print(f"👉 Пишем @{username}...")
+                entity = await client.get_entity(username)
+            else:
+                print(f"👉 Пишем по user_id {user_id}...")
+                entity = await client.get_entity(int(user_id))
+
+            await client(SendMessageRequest(
+                peer=entity,
+                message=message_text,
+                random_id=random.randint(-2**63, 2**63 - 1)
+            ))
+
+            print(f"✅ Отправлено {'@' + username if username else user_id}")
+        except (UserPrivacyRestrictedError, PeerFloodError, FloodWaitError) as e:
+            print(f"⚠️ Ошибка при отправке {'@' + username if username else user_id}: {e}")
+        except Exception as e:
+            print(f"❌ Общая ошибка: {e}")
+
+        # 💾 Перезапись CSV без уже обработанного пользователя
+        with open(filename, 'w', encoding='utf-8', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=['username', 'user_id', 'first_name', 'last_name'])
+            writer.writerows(users)
+
+        count += 1
+        time.sleep(25)
+
+    print(f"\n📬 Готово! Попытались отправить {count} сообщений.")
+
+with client:
+    while True:
+        client.loop.run_until_complete(main())
+        time.sleep(500)
